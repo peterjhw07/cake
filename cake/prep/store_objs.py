@@ -4,7 +4,7 @@ import copy
 from cake.plot.conc_vs_time import plot_conc_vs_time
 from cake.plot.rate_vs_conc import plot_rate_vs_conc
 from cake.plot.rate_vs_temp import plot_rate_vs_temp
-from cake.plot.discrete_order import plot_discrete_order_2d, plot_discrete_order_3d
+from cake.plot.discrete_order import plot_discrete_var_2d, plot_discrete_var_3d
 
 
 # Sim data object
@@ -80,8 +80,8 @@ class SimData:
 class FitData:
     def __init__(self, num_spec, spec_name, spec_type, fit_asp, mol0, mol_end, stoich, stoich_loc, temp, disc_event,
                  cont_event, k_lim, ord_lim, pois_lim, ord_loc, col, inc, rate_eq_type, rate_eq, ode_func, rate_method,
-                 rtol, atol, fix_pois_locs, var_locs, fit_asp_locs, fit_param_locs, t, t_add, t_add_to_fit, t_split,
-                 y_data_to_fit, data_mod, col_ext, exp_conc, exp_rates, time_unit, conc_unit):
+                 rtol, atol, popsize, fix_pois_locs, var_locs, fit_asp_locs, fit_param_locs, t, t_add, t_add_to_fit,
+                 t_split, y_data_to_fit, data_mod, col_ext, exp_conc, exp_rates, time_unit, conc_unit):
         self.num_spec = num_spec
         self.spec_name = spec_name
         self.spec_type = spec_type
@@ -105,6 +105,7 @@ class FitData:
         self.rate_method = rate_method
         self.rtol = rtol
         self.atol = atol
+        self.popsize = popsize
         self.fix_pois_locs = fix_pois_locs
         self.var_locs = var_locs
         self.fit_asp_locs = fit_asp_locs
@@ -159,10 +160,10 @@ class FitData:
             self.ord_fit_all[j] = [self.ord_fit[l] if idx == m else val for idx, val in enumerate(self.ord_fit_all[j])]
 
     # Add fitted dicrete order data
-    def add_discrete_order(self, discrete_order_fit_df, discrete_order_fit_conc_df, discrete_order_fit_rate_df):
-        self.discrete_order_fit_df = discrete_order_fit_df
-        self.discrete_order_fit_conc_df = discrete_order_fit_conc_df
-        self.discrete_order_fit_rate_df = discrete_order_fit_rate_df
+    def add_discrete_var(self, discrete_var_fit_df, discrete_var_fit_conc_df, discrete_var_fit_rate_df):
+        self.discrete_var_fit_df = discrete_var_fit_df
+        self.discrete_var_fit_conc_df = discrete_var_fit_conc_df
+        self.discrete_var_fit_rate_df = discrete_var_fit_rate_df
 
     # Object link for simple plotting
     def plot_conc_vs_time(self, show_asp='all', method='lone', f_format='svg', save_to='cake_conc_vs_time.svg',
@@ -190,21 +191,22 @@ class FitData:
                         return_fig=return_fig, return_img=return_img, transparent=transparent)
         return img, mimetype
 
-    def plot_discrete_order_2d(self, method='lone', show_asp='all', metric=None, cutoff=None,
+    def plot_discrete_var_2d(self, method='lone', show_asp='all', metric=None, cutoff=None,
                                f_format='svg', save_to='cake_discrete_fit_2d.svg',
                                return_fig=False, return_img=False, transparent=False):
-        img, mimetype = plot_discrete_order_2d(self.t_df, self.exp_conc_df, self.discrete_order_fit_conc_df,
-                        self.temp_df, self.discrete_order_fit_df, show_asp=show_asp, method=method, metric=metric,
-                        cutoff=cutoff, time_unit=self.time_unit, conc_unit=self.conc_unit, f_format=f_format,
-                        save_to=save_to, return_fig=return_fig, return_img=return_img, transparent=transparent)
+        img, mimetype = plot_discrete_var_2d(self.t_df, self.exp_conc_df, self.discrete_var_fit_conc_df, self.temp_df,
+                                             self.discrete_var_fit_df, show_asp=show_asp, method=method, metric=metric,
+                                             cutoff=cutoff, time_unit=self.time_unit, conc_unit=self.conc_unit,
+                                             f_format=f_format, save_to=save_to, return_fig=return_fig,
+                                             return_img=return_img, transparent=transparent)
         return img, mimetype
 
-    def plot_discrete_order_3d(self, method='contour', metric='RSS', cutoff=None, levels=None,
+    def plot_discrete_var_3d(self, method='contour', metric='RSS', cutoff=None, levels=None,
                                f_format='svg', save_to='cake_discrete_fit_3d.svg',
                                return_fig=False, return_img=False, transparent=False):
-        img, mimetype = plot_discrete_order_3d(self.discrete_order_fit_df, method=method, metric=metric, cutoff=cutoff,
-                        levels=levels, f_format=f_format, save_to=save_to, return_fig=return_fig, return_img=return_img,
-                        transparent=transparent)
+        img, mimetype = plot_discrete_var_3d(self.discrete_var_fit_df, method=method, metric=metric, cutoff=cutoff,
+                                             levels=levels, f_format=f_format, save_to=save_to, return_fig=return_fig,
+                                             return_img=return_img, transparent=transparent)
         return img, mimetype
 
 

@@ -58,14 +58,14 @@ fit_data = fit_discrete_order(sim_data.all_df, spec_name=spec_name, spec_type=sp
                               cont_add_rate=cont_add_rate, t_cont_add=t_cont_add, ord_num=ord_lim, ord_inc=ord_inc,
                               scale_avg_num=scale_avg_num, time_unit=time_unit, conc_unit=conc_unit)
 fit_data.plot_conc_vs_time(show_asp='exp', f_format='png', save_to='figures/4.3)_best_fit_conc_vs_time.png')
-fit_data.plot_discrete_order_2d(show_asp='exp', metric='RSS', cutoff=25000, f_format='png',
-                                save_to='figures/4.4)_discrete_order_fits_conc_vs_time.png')
-fit_data.plot_discrete_order_3d(method='exact_contour', metric='RSS',
-                                levels=[0, 7000, 10000, 25000, 50000, 100000, 1000000, 10000000],
-                                f_format='png', save_to='figures/4.5)_discrete_order_fits_contour.png')
-fit_data.plot_discrete_order_3d(method='3d', metric='RSS', cutoff=25000, f_format='png',
-                                save_to='figures/4.6)_discrete_order_fits_3d.png')
+fit_data.plot_discrete_var_2d(show_asp='exp', metric='RSS', cutoff=25000, f_format='png',
+                              save_to='figures/4.4)_discrete_order_fits_conc_vs_time.png')
+fit_data.plot_discrete_var_3d(method='exact_contour', metric='RSS',
+                              levels=[0, 7000, 10000, 25000, 50000, 100000, 1000000, 10000000],
+                              f_format='png', save_to='figures/4.5)_discrete_order_fits_contour.png')
+fit_data.plot_discrete_var_3d(method='3d', metric='RSS', cutoff=25000, f_format='png',
+                              save_to='figures/4.6)_discrete_order_fits_3d.png')
 print('Best fit k: ' + str(fit_data.k_fit))
 print('Best Reactant 1 order: ' + str(fit_data.ord_fit[0]))
 print('Best Catalyst order: ' + str(fit_data.ord_fit[1]))
-print(fit_data.discrete_order_fit_df[['Order', 'k', 'RSS']])
+print(fit_data.discrete_var_fit_df[['Order', 'k', 'RSS']])

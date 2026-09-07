@@ -11,40 +11,15 @@ from cake import fit
 from cake.fit import fitting_func
 
 
-def run_with_timeout(func, args=(), kwargs={}, timeout=10):
-    def wrapper(queue, *args, **kwargs):
-        try:
-            result = func(*args, **kwargs)
-            queue.put((True, result))
-        except Exception as e:
-            queue.put((False, e))
-
-    queue = mp.Queue()
-    proc = mp.Process(target=wrapper, args=(queue, *args), kwargs=kwargs)
-    proc.start()
-    proc.join(timeout)
-
-    if proc.is_alive():
-        proc.terminate()
-        proc.join()
-        raise TimeoutError("Function call timed out")
-
-    success, value = queue.get()
-    if success:
-        return value
-    else:
-        raise value
-
-
 def fit_discrete_order(df, spec_name=None, spec_type=None, stoich=None, rxns=None, t_col=0, col=1, fit_asp=None,
                        mol0=None, mol_end=None, vol0=None, add_sol_conc=None, cont_add_rate=None, t_cont_add=None,
                        disc_add_vol=None, t_disc_add=None, cont_sub_rate=None, disc_sub_vol=None, t_disc_sub=None,
                        temp0=293.15, cont_temp_rate=None, t_cont_temp=None, temp_col=None,
-                       rate_eq_type='standard', rate_method='Radau', rtol=1E-3, atol=1E-6,
+                       rate_eq_type='standard', rate_method='Radau', rtol=1E-6, atol=1E-9, popsize=15,
                        k_lim=None, ord_num=None, ord_inc=5, pois_lim=None, scale_avg_num=0, win=1, inc=1, tic_col=None,
                        time_unit='time_unit', conc_unit='moles_unit volume_unit$^{-1}$'):
     """
-    Function to fit CAKE data.
+    Function to fit CAKE data with different orders.
 
     Parameters
     ----------
@@ -154,12 +129,16 @@ def fit_discrete_order(df, spec_name=None, spec_type=None, stoich=None, rxns=Non
         Default is 'Radau'.
     rtol : float, optional
         Relative tolerance (number of correct digits) used for fitting.
-        For more information see scipy.integrate.solve_ivp documentation.
-        Default is '1E-3'.
+        For more information see scipy.integrate.solve_ivp or scipy.optimize.differential_evolution documentation.
+        Default is '1E-6'.
     atol : float, optional
         Absolute tolerance (number of correct decimal places) used for fitting.
         For more information see scipy.integrate.solve_ivp documentation.
-        Default is '1E-6'.
+        Default is '1E-9'.
+    popsize : int, optional
+        Population size for global fitting.
+        For more information see scipy.optimize.differential_evolution documentation.
+        Default is 15.
     k_lim : float, or list of float and tuple of float, or list of list of float and tuple of float, or None, optional
         Estimated constant(s) (in rxns ord) in appropriate units. Constants related to the molar gas constant
         must be in units of J K^-1 mol^-1.
@@ -172,8 +151,8 @@ def fit_discrete_order(df, spec_name=None, spec_type=None, stoich=None, rxns=Non
         Species reaction ord (in spec_name/type ord).
         Specified as exact value for fixed unfitted variable or variable with bounds (estimate, lower, upper).
         Default is None which assumes (1, 0, 2) for 'r' and 'c' species and 0 for 'p' species (not used if rxns).
-    ord_num : int or float, optional
-        Number of orders to test, split uniformly between the lower and upper ord_lim for each species.
+    ord_inc : int or float, optional
+        Increments of orders to test, split uniformly between the lower and upper ord_lim for each species.
         Default is 5.
     pois_lim : list of float, str, and tuple of float and str, or None, optional
         Moles of species poisoned (in spec_name/type ord) in moles_unit.
@@ -220,11 +199,11 @@ def fit_discrete_order(df, spec_name=None, spec_type=None, stoich=None, rxns=Non
             Fitted rate data in moles_unit volume_unit^-1 time_unit^-1.
         temp_df : pandas.DataFrame
             Temperature data in K.
-        self.discrete_order_fit_df : pandas.DataFrame
+        self.discrete_var_fit_df : pandas.DataFrame
             Fitted parameters and goodness of fit metrics as below, in ord of minimum rss.
-        discrete_order_fit_conc_df : pandas.DataFrame
+        discrete_var_fit_conc_df : pandas.DataFrame
             Fitted concentration data for each ord combination in moles_unit volume_unit^-1, in ord of minimum rss.
-        self.discrete_order_fit_rate_df : pandas.DataFrame
+        self.discrete_var_fit_rate_df : pandas.DataFrame
             Fitted rate data for each ord combination in moles_unit volume_unit^-1, in ord of minimum rss.
 
         FITTED PARAMETERS
@@ -264,7 +243,8 @@ def fit_discrete_order(df, spec_name=None, spec_type=None, stoich=None, rxns=Non
                cont_add_rate=cont_add_rate, t_cont_add=t_cont_add, disc_add_vol=disc_add_vol, t_disc_add=t_disc_add,
                cont_sub_rate=cont_sub_rate, disc_sub_vol=disc_sub_vol, t_disc_sub=t_disc_sub, temp0=temp0,
                cont_temp_rate=cont_temp_rate, t_cont_temp=t_cont_temp, temp_col=temp_col, rate_eq_type=rate_eq_type,
-               rate_method=rate_method, rtol=rtol, atol=atol, k_lim=k_lim, ord_lim=ord_num, pois_lim=pois_lim,
+               rate_method=rate_method, rtol=rtol, atol=atol, popsize=popsize,
+               k_lim=k_lim, ord_lim=ord_num, pois_lim=pois_lim,
                scale_avg_num=scale_avg_num, win=win, inc=inc, time_unit=time_unit, conc_unit=conc_unit)
 
     best_df = data.df_data
@@ -336,7 +316,7 @@ def fit_discrete_order(df, spec_name=None, spec_type=None, stoich=None, rxns=Non
     identical_columns = [col for col in do_fit_sort_df.columns if do_fit_sort_df.astype(str)[col].nunique() == 1]
     do_fit_sort_df.drop(columns=identical_columns, inplace=True)
 
-    data.add_discrete_order(do_fit_sort_df, do_fit_conc_sort, do_fit_rate_sort)
+    data.add_discrete_var(do_fit_sort_df, do_fit_conc_sort, do_fit_rate_sort)
 
     data.add_fit(*best_df, *best_k_est, *best_res)
 
@@ -344,6 +324,7 @@ def fit_discrete_order(df, spec_name=None, spec_type=None, stoich=None, rxns=Non
 
 
 def fitting_func_queue(data, result_queue):
+    data.popsize = 0
     result = fitting_func(data)
     result_queue.put(result.rss)
     with open('temp.pkl', 'wb') as f:

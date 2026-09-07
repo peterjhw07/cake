@@ -24,8 +24,8 @@ def fit(df, spec_name=None, spec_type=None, stoich=None, rxns=None, t_col=0, col
         mol0=None, mol_end=None, vol0=None, add_sol_conc=None, cont_add_rate=None, t_cont_add=None,
         disc_add_vol=None, t_disc_add=None, cont_sub_rate=None, disc_sub_vol=None, t_disc_sub=None,
         temp0=293.15, cont_temp_rate=None, t_cont_temp=None, temp_col=None,
-        rate_eq_type='standard', rate_method='Radau', rtol=1E-6, atol=1E-9, k_lim=None, ord_lim=None, pois_lim=None,
-        scale_avg_num=0, win=1, inc=1, tic_col=None,
+        rate_eq_type='standard', rate_method='Radau', rtol=1E-6, atol=1E-9, popsize=15,
+        k_lim=None, ord_lim=None, pois_lim=None, scale_avg_num=0, win=1, inc=1, tic_col=None,
         time_unit='time_unit', conc_unit='moles_unit volume_unit$^{-1}$'):
     """
     Function to fit CAKE data.
@@ -144,6 +144,10 @@ def fit(df, spec_name=None, spec_type=None, stoich=None, rxns=None, t_col=0, col
         Absolute tolerance (number of correct decimal places) used for fitting.
         For more information see scipy.integrate.solve_ivp documentation.
         Default is '1E-9'.
+    popsize : int, optional
+        Population size for global fitting.
+        For more information see scipy.optimize.differential_evolution documentation.
+        Default is 15.
     k_lim : float, or list of float and tuple of float, or list of list of float and tuple of float, or None, optional
         Estimated constant(s) (in rxns ord) in appropriate units. Constants related to the molar gas constant
         must be in units of J K^-1 mol^-1.
@@ -247,7 +251,7 @@ def fit(df, spec_name=None, spec_type=None, stoich=None, rxns=None, t_col=0, col
     """
     data = pre_fit(df, spec_name, spec_type, stoich, rxns, t_col, col, fit_asp, mol0, mol_end, vol0, add_sol_conc,
                    cont_add_rate, t_cont_add, disc_add_vol, t_disc_add, cont_sub_rate, disc_sub_vol, t_disc_sub, temp0,
-                   cont_temp_rate, t_cont_temp, temp_col, rate_eq_type, rate_method, rtol, atol,
+                   cont_temp_rate, t_cont_temp, temp_col, rate_eq_type, rate_method, rtol, atol, popsize,
                    k_lim, ord_lim, pois_lim, tic_col, scale_avg_num, win, inc, time_unit, conc_unit)
     data = fitting_func(data)
     return data
@@ -256,7 +260,7 @@ def fit(df, spec_name=None, spec_type=None, stoich=None, rxns=None, t_col=0, col
 # Prepares parameters for CAKE fitting
 def pre_fit(df, spec_name, spec_type, stoich, rxns, t_col, col, fit_asp, mol0, mol_end, vol0,
             add_sol_conc, cont_add_rate, t_cont_add, disc_add_vol, t_disc_add, cont_sub_rate, disc_sub_vol,
-            t_disc_sub, temp0, cont_temp_rate, t_cont_temp, temp_col, rate_eq_type, rate_method, rtol, atol,
+            t_disc_sub, temp0, cont_temp_rate, t_cont_temp, temp_col, rate_eq_type, rate_method, rtol, atol, popsize,
             k_lim, ord_lim, pois_lim, tic_col, scale_avg_num, win, inc, time_unit, conc_unit):
 
     if fit_asp is None:
@@ -316,7 +320,7 @@ def pre_fit(df, spec_name, spec_type, stoich, rxns, t_col, col, fit_asp, mol0, m
             elif mol0[i] is None and scale_avg_num > 0:
                 mol0[i] = np.mean([data_i[j] * vol[j] for j in range(scale_avg_num)])
             elif mol0[i] is not None and mol0[i] != 0 and scale_avg_num > 0 and (
-                        mol_end[i] is None or mol0[i] >= mol_end[i]):
+                        mol_end[i] is None or mol_end == 0):  # mol0[i] >= mol_end[i]):
                 data_scale = np.mean([data_i[j] / (mol0[i] / vol[j]) for j in range(scale_avg_num)])
                 data_i = data_i / data_scale
 
@@ -325,9 +329,14 @@ def pre_fit(df, spec_name, spec_type, stoich, rxns, t_col, col, fit_asp, mol0, m
             elif mol_end[i] is None and scale_avg_num > 0:
                 mol_end[i] = np.mean([data_i[j] * vol[j] for j in range(-scale_avg_num, 0)])
             elif mol_end[i] is not None and mol_end[i] != 0 and scale_avg_num > 0 and (
-                        mol0[i] is None or mol_end[i] >= mol0[i]):
+                 mol0[i] is None or mol0[i] == 0):  # mol_end[i] >= mol0[i]):
                 data_scale = np.mean([data_i[j] / (mol_end[i] / vol[j]) for j in range(-scale_avg_num, 0)])
                 data_i = data_i / data_scale
+            elif (mol_end[i] is not None and mol_end[i] != 0 and scale_avg_num > 0 and
+                  mol0[i] is not None and mol0[i] !=0):  # and mol_end[i] >= mol0[i]):
+                end_scale = np.mean([data_i[j] / (mol_end[i] / vol[j]) for j in range(-scale_avg_num, 0)])
+                data_scale =  abs(np.mean([data_i[j] / (mol0[i] / vol[j]) for j in range(scale_avg_num)]) - end_scale)
+                data_i = (data_i / data_scale) + min((mol0[i] / vol[0]), (mol_end[i] / vol[-1]))
             data_mod[:, i] = data_i
         if col[i] is None and mol0[i] is None:
             mol0[i] = 0  # May cause issues
@@ -350,9 +359,9 @@ def pre_fit(df, spec_name, spec_type, stoich, rxns, t_col, col, fit_asp, mol0, m
 
     data = store_objs.FitData(num_spec, spec_name, spec_type, fit_asp, mol0, mol_end, stoich, stoich_loc, temp,
                               disc_event, cont_event, k_lim, ord_lim, pois_lim, ord_loc, col, inc, rate_eq_type,
-                              rate_eq, ode_func, rate_method, rtol, atol, fix_pois_locs, var_locs, fit_asp_locs,
-                              fit_param_locs, t, t_add, t_add_to_fit, t_split, y_data_to_fit, data_mod, col_ext,
-                              exp_conc, exp_rates, time_unit, conc_unit)
+                              rate_eq, ode_func, rate_method, rtol, atol, popsize, fix_pois_locs, var_locs,
+                              fit_asp_locs, fit_param_locs, t, t_add, t_add_to_fit, t_split, y_data_to_fit, data_mod,
+                              col_ext, exp_conc, exp_rates, time_unit, conc_unit)
 
     return data
 
@@ -370,7 +379,7 @@ def fitting_func(data):
     }
 
     # Function to sort data for fitting
-    def eq_sim_fit(_, *fit_param):
+    def eq_sim_fit(fit_param):
         conc = ode_solver.eq_sim_gen(data.t_split, exp_t_rows, data.mol0, data.stoich, data.stoich_loc,
                                      data.disc_event, data.cont_event, data.k_lim, data.ord_lim, data.ord_loc,
                                      data.var_locs, fit_param, data.fit_param_locs, data.rate_eq, data.ode_func,
@@ -380,8 +389,21 @@ def fitting_func(data):
             conc_fit_reshape = np.append(conc_fit_reshape, np.reshape(conc[:, i], len(conc[:, i])))
         return conc_fit_reshape
 
+
+    def eq_sim_fit_res(fit_param):
+        return eq_sim_fit(fit_param) - data.y_data_to_fit
+
+
+    def eq_sim_fit_metric(fit_param):
+        try:
+            return np.sum(eq_sim_fit_res(fit_param) ** 2)
+        except:
+            # print('Error. Skipped combination: ' + str(fit_param))
+            return np.inf
+
+
     # Function for guessing initial constant values, based on given allowed parameter combinations and spacing type
-    def guess_sim(t, y_data, ord_val, pois_val, param_comb):
+    def guess_sim(y_data, ord_val, pois_val, param_comb):
         guess_list = []
         for i in range(len(param_comb)):
             if len(param_comb[i]) < 4:
@@ -394,7 +416,7 @@ def fitting_func(data):
         k_guess_arr = np.column_stack((pre_k_guess_arr, np.zeros(len(pre_k_guess_arr))))
         for i in range(len(k_guess_arr)):
             try:
-                fit_guess = eq_sim_fit(t, *k_guess_arr[i, :-1], *ord_val, *pois_val)
+                fit_guess = eq_sim_fit([*k_guess_arr[i, :-1], *ord_val, *pois_val])
                 k_guess_arr[i, -1] = residuals(y_data, fit_guess, [])[0]
             except:
                 k_guess_arr[i, -1] = -1
@@ -430,16 +452,19 @@ def fitting_func(data):
             param_comb.append(param_comb_dict[data.rate_eq_type.lower()][j])  # swapped from i to j - may need repair
         else:
             param_comb.append(data.k_lim[i][j])
-    k_val = guess_sim(data.t_add_to_fit, data.y_data_to_fit, ord_val, pois_val, param_comb)
+    k_val = guess_sim(data.y_data_to_fit, ord_val, pois_val, param_comb)
 
     # Define lower and upper limits for constant(s) (k) values to fit
-    bound_adj = 1E-6
+    bound_adj = 1E-3
     for i, (j, m) in enumerate(data.var_locs[0]):
         if isinstance(data.k_lim[j][m], (tuple, list)) and (len(data.k_lim[j][m]) > 1 and data.k_lim[j][m][1] is None)\
                 or (len(data.k_lim[j][m]) > 2 and data.k_lim[j][m][2] is None):
-            if ('standard' or 'michaelis-menten') in data.rate_eq_type.lower() or ('arrhenius' in data.rate_eq_type.lower() and m == 0):
+            if ('standard' or 'michaelis-menten') in data.rate_eq_type.lower():
                 k_min.append(k_val[i] * bound_adj)
                 k_max.append(k_val[i] / bound_adj)
+            if 'arrhenius' in data.rate_eq_type.lower() and m == 0:
+                k_min.append(10 ** param_comb_dict[data.rate_eq_type.lower()][m][0])
+                k_max.append(10 ** param_comb_dict[data.rate_eq_type.lower()][m][1])
             if 'eyring' in data.rate_eq_type.lower() or ('arrhenius' in data.rate_eq_type.lower() and m == 1):
                 k_min.append(param_comb_dict[data.rate_eq_type.lower()][m][0])
                 k_max.append(param_comb_dict[data.rate_eq_type.lower()][m][1])
@@ -453,21 +478,31 @@ def fitting_func(data):
     init_param = [*k_val, *ord_val, *pois_val]
     low_bounds = [*k_min, *ord_min, *pois_min]
     up_bounds = [*k_max, *ord_max, *pois_max]
+    k_est = [[(k_val[i], k_min[i], k_max[i]) for i in range(len(k_val))]]
 
     # Path if no parameters were set to fit that avoids applying fitting
     if init_param and low_bounds and up_bounds:
-        # Fit, determine optimal parameters and determine resulting fits
-        fit_popt, fit_param_pcov = optimize.curve_fit(eq_sim_fit, data.t_add_to_fit, data.y_data_to_fit,
-                                                    init_param, maxfev=800, bounds=(low_bounds, up_bounds), method='trf')
+        # Fit, determine optimal parameters and determine resulting
+        if data.popsize > 0:
+            global_bounds = [(low_bound, up_bound) for low_bound, up_bound in zip(low_bounds, up_bounds)]
+            print(init_param, global_bounds)
+            global_res = optimize.differential_evolution(eq_sim_fit_metric, x0=init_param, bounds=global_bounds, strategy='best1bin',
+                                                         popsize=data.popsize, tol=data.rtol, polish=False, updating='deferred')
+            init_param = global_res.x
+            # print(global_res.x)
 
-        k_fit = fit_popt[data.fit_param_locs[0]]
-        ord_fit = fit_popt[data.fit_param_locs[1]]
-        pois_fit = fit_popt[data.fit_param_locs[2]]
+        local_res = optimize.least_squares(eq_sim_fit_res, x0=init_param, bounds=(low_bounds, up_bounds), method='trf',
+                                           )#xtol=1e-9, ftol=1e-9, gtol=1e-9)
+        # print(local_res.x)
+        k_fit = local_res.x[data.fit_param_locs[0]]
+        ord_fit = local_res.x[data.fit_param_locs[1]]
+        pois_fit = local_res.x[data.fit_param_locs[2]]
 
         fit_conc = ode_solver.eq_sim_gen(data.t_split, exp_t_rows, data.mol0, data.stoich, data.stoich_loc,
                                          data.disc_event, data.cont_event, data.k_lim, data.ord_lim, data.ord_loc, data.var_locs,
-                                         fit_popt, data.fit_param_locs, data.rate_eq, data.ode_func, data.rate_method,
+                                         local_res.x, data.fit_param_locs, data.rate_eq, data.ode_func, data.rate_method,
                                          data.rtol, data.atol)
+        fit_k = np.empty((len(data.t), len(data.ord_loc)))
         fit_rates = np.empty((len(data.t), len(data.ord_loc)))
 
         k_adj = copy.deepcopy(data.k_lim)  # added to prevent editing of variables
@@ -477,19 +512,28 @@ def fitting_func(data):
         for i, (j, m) in enumerate(data.var_locs[1]):
             ord_adj[j] = [ord_fit[i] if idx == m else val for idx, val in enumerate(ord_adj[j])]
         for i in range(len(data.t)):
+            fit_k[i] = rate_eqs.rate_calc(k_adj, [1] * fit_conc.shape[1], ord_adj, data.ord_loc, data.temp[i], data.rate_eq)
             fit_rates[i] = rate_eqs.rate_calc(k_adj, fit_conc[i], ord_adj, data.ord_loc, data.temp[i], data.rate_eq)
+        np.set_printoptions(threshold=np.inf)
+        temp_temp = np.empty((len(data.t), 2))
+        temp_temp[:, 0] = data.temp
+        temp_temp[:, 1] = fit_k[:, 0]
+        #print(temp_temp)
 
         # Calculate residuals and errors
-        fit_param_err = np.sqrt(np.diag(fit_param_pcov))
-        k_fit_err = fit_param_err[data.fit_param_locs[0]]
-        ord_fit_err = fit_param_err[data.fit_param_locs[1]]
-        pois_fit_err = fit_param_err[data.fit_param_locs[2]]
-        rss, r2, r2_adj, rmse, mae, aic, bic = residuals(data.y_data_to_fit,
-                                                         eq_sim_fit(data.t_add_to_fit, *k_fit, *ord_fit, *pois_fit),
+        try:
+            fit_param_pcov = np.sum(local_res.fun ** 2) / (local_res.jac.shape[0] - local_res.jac.shape[1]) * np.linalg.inv(local_res.jac.T @ local_res.jac)
+            fit_param_err = np.sqrt(np.diag(fit_param_pcov))
+            k_fit_err = fit_param_err[data.fit_param_locs[0]]
+            ord_fit_err = fit_param_err[data.fit_param_locs[1]]
+            pois_fit_err = fit_param_err[data.fit_param_locs[2]]
+        except:
+            k_fit_err, ord_fit_err, pois_fit_err = None, None, None
+        rss, r2, r2_adj, rmse, mae, aic, bic = residuals(data.y_data_to_fit, eq_sim_fit([*k_fit, *ord_fit, *pois_fit]),
                                                          init_param)
 
     else:
-        print('No parameters set to fit - no fitting applied.')
+        # print('No parameters set to fit - no fitting applied.')
         fit_conc = ode_solver.eq_sim_gen(data.t_split, exp_t_rows, data.mol0, data.stoich, data.stoich_loc,
                                      data.disc_event, data.cont_event, data.k_lim, data.ord_lim, data.ord_loc,
                                      data.var_locs, [], data.fit_param_locs, data.rate_eq, data.ode_func,
@@ -497,7 +541,7 @@ def fitting_func(data):
         fit_rates = np.empty((len(data.t), len(data.ord_loc)))
         for i in range(len(data.t)):
             fit_rates[i] = rate_eqs.rate_calc(data.k_lim, fit_conc[i], data.ord_lim, data.ord_loc, data.temp[i], data.rate_eq)
-        rss, r2, r2_adj, rmse, mae, aic, bic = residuals(data.y_data_to_fit, eq_sim_fit(data.t_add_to_fit), init_param)
+        rss, r2, r2_adj, rmse, mae, aic, bic = residuals(data.y_data_to_fit, eq_sim_fit(init_param), init_param)
 
     # Prepare data for output
     t_df = pd.DataFrame(data.t, columns=['Time / ' + data.time_unit])
@@ -526,7 +570,7 @@ def fitting_func(data):
         t_del_fit, t_del_fit_err = pois_fit * 1, pois_fit_err * 1  # need to make t_del work somehow
 
     data.add_fit(t_df, exp_conc_df, exp_rate_df, fit_conc_df, fit_rate_df, temp_df, all_df,
-                 k_val, k_fit, k_fit_err, ord_fit, ord_fit_err, pois_fit, pois_fit_err,
+                 k_est, k_fit, k_fit_err, ord_fit, ord_fit_err, pois_fit, pois_fit_err,
                  rss, r2, r2_adj, rmse, mae, aic, bic)
 
     return data

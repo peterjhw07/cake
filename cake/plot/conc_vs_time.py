@@ -3,10 +3,13 @@
 import base64
 import math
 import matplotlib.pyplot as plt
+import matplotlib.ticker as ticker
 import numpy as np
 import pandas as pd
 from cake.plot.plot_func import units_adjust, calc_x_lim, calc_y_lim, plot_process
 
+
+plt.rcParams.update({'font.family': 'Arial', 'font.size': 13})
 
 # Plots concentration vs. time
 def plot_conc_vs_time(t_df, exp_conc_df=None, fit_conc_df=None, temp_df=None, show_asp='all',
@@ -131,13 +134,15 @@ def plot_conc_vs_time(t_df, exp_conc_df=None, fit_conc_df=None, temp_df=None, sh
         ax1.set_ylabel(y_label_text)
         # Plot experimental data
         for exp_col in range(len(exp_conc_headers)):
-            if len(t) <= 50:
-                ax1.scatter(t, exp_conc[:, exp_col], label=exp_conc_headers[exp_col])
-            else:
-                ax1.plot(t, exp_conc[:, exp_col], label=exp_conc_headers[exp_col])
+            if exp_col in fit_cols:
+                if len(t) <= 50:
+                    ax1.scatter(t, exp_conc[:, exp_col], label=exp_conc_headers[exp_col])
+                else:
+                    ax1.plot(t, exp_conc[:, exp_col], label=exp_conc_headers[exp_col], color='k')
         # Plot fitted data
         for fit_col in fit_cols:
-            ax1.plot(t, fit_conc[:, fit_col], label=fit_conc_headers[fit_col])
+            ax1.plot(t, fit_conc[:, fit_col], label=fit_conc_headers[fit_col], color=std_colours[1])
+        # plt.gca().yaxis.set_major_formatter(ticker.FuncFormatter(lambda x, _: f"{x * 1E3:.1f}"))
         # Plot temperature data as second axis
         if temp_df is not None and not np.all(temp == temp[0]):
             ax2 = ax1.twinx()
@@ -152,24 +157,25 @@ def plot_conc_vs_time(t_df, exp_conc_df=None, fit_conc_df=None, temp_df=None, sh
             ax1.set_ylim(calc_y_lim(exp_conc, fit_conc[:, fit_cols], edge_adj))
         except:
             pass
-        ax1.legend(prop={'size': 10}, frameon=False)
+        ax1.legend(prop={'size': 10}, loc='best', frameon=False)
 
     elif 'comp' in method:  # plots two figures, containing show_asp and all fits respectively
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
         # Plot experimental data
         for exp_col in range(len(exp_conc_headers)):
-            if len(t) <= 50:
-                ax1.scatter(t, exp_conc[:, exp_col], color=std_colours[cur_clr],
-                            label=exp_conc_headers[exp_col])
-                ax2.scatter(t, exp_conc[:, exp_col], color=std_colours[cur_clr],
-                            label=exp_conc_headers[exp_col])
-                cur_clr += 1
-            else:
-                ax1.plot(t, exp_conc[:, exp_col], color=std_colours[cur_clr],
-                         label=exp_conc_headers[exp_col])
-                ax2.plot(t, exp_conc[:, exp_col], color=std_colours[cur_clr],
-                         label=exp_conc_headers[exp_col])
-                cur_clr += 1
+            if exp_col in fit_cols:
+                if len(t) <= 50:
+                    ax1.scatter(t, exp_conc[:, exp_col], color=std_colours[cur_clr],
+                                label=exp_conc_headers[exp_col])
+                    ax2.scatter(t, exp_conc[:, exp_col], color=std_colours[cur_clr],
+                                label=exp_conc_headers[exp_col])
+                    cur_clr += 1
+                else:
+                    ax1.plot(t, exp_conc[:, exp_col], color=std_colours[cur_clr],
+                             label=exp_conc_headers[exp_col])
+                    ax2.plot(t, exp_conc[:, exp_col], color=std_colours[cur_clr],
+                             label=exp_conc_headers[exp_col])
+                    cur_clr += 1
         # Plot fitted data
         for fit_col in fit_cols:
             ax1.plot(t, fit_conc[:, fit_col], color=std_colours[cur_clr],
@@ -258,5 +264,7 @@ def plot_conc_vs_time(t_df, exp_conc_df=None, fit_conc_df=None, temp_df=None, sh
     else:
         print('Invalid method inputted. Please enter appropriate method or remove method argument.')
         return
+
+    plt.tight_layout()
 
     return plot_process(f_format, save_to, transparent, fig, return_fig, return_img)
